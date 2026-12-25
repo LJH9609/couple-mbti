@@ -4,12 +4,20 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#1c1a1e" />
+    <meta name="theme-color" content="#8c2f39" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="커플 MBTI" />
-    <link rel="icon" href="data:," />
+    <meta name="description" content="전부 90점인 궁합표는 잊어 주세요. 커플의 솔직한 MBTI 궁합 테스트, 각자 폰 초대 링크, 커플 도구까지." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="커플 MBTI 테스트 — 솔직한 궁합" />
+    <meta property="og:description" content="전부 90점인 궁합표는 잊어 주세요. 1분·3분 현실 궁합 테스트와 각자 폰 초대 링크, 커플 도구까지." />
+    <meta property="og:image" content="./icons/og-image.png" />
+    <meta property="og:locale" content="ko_KR" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
     <title>커플 MBTI 테스트 — 솔직한 궁합</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -37,7 +45,7 @@
         --shadow: 0 24px 60px rgba(28, 26, 30, 0.14);
         --shadow-sm: 0 1px 2px rgba(28,26,30,.05), 0 8px 24px rgba(28,26,30,.06);
         --radius: 18px;
-        --serif: "Noto Sans KR", sans-serif;
+        --serif: "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
       }
       @media (prefers-color-scheme: dark) {
         :root {
@@ -56,7 +64,7 @@
       html, body { height: 100%; }
       body {
         margin: 0; color: var(--ink);
-        font-family: "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-family: "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", sans-serif;
         background: var(--bg);
         word-break: keep-all; overflow-wrap: break-word;
       }
@@ -2847,7 +2855,7 @@ b, h1, h2, h3, h4 { font-weight: 700; }
       var phase = "quiz";            // quiz | predict
       var currentQ = 0;
       var flowMode = "together";     // together | inviteCreate | inviteJoin | view(받은 결과 보기)
-      /* 진행 상태. 새로고침해도 이어지도록 sessionStorage(이 창에서만, 닫으면 사라짐)에 함께 적는다 */
+      /* 진행 상태. 앱을 닫았다가 다시 열어도 이어지도록 localStorage에 함께 적는다 */
       var stage = "";                // "" | quiz | invited(초대 보낼 차례) | result
       var handoffKind = "";          // "" | predict | pass | invite : 질문 사이에 멈춰 있는 안내 화면
       var joinToken = "";            // 지금 답이 어느 초대 링크에서 시작됐는지
@@ -3415,21 +3423,42 @@ b, h1, h2, h3, h4 { font-weight: 700; }
       /* ================= 이어 하기 · 뒤로 가기 · 링크 열기 ================= */
       var DRAFT_KEY = "coupleMbtiDraft", draftFailed = false;
       var KEEP_MSG = "하던 테스트는 아래 ‘테스트’에서 이어서 할 수 있어요";
+      function readStorage(key) {
+        try { return window.localStorage.getItem(key); } catch (e) { return null; }
+      }
+      function writeStorage(key, val) {
+        try { window.localStorage.setItem(key, val); return true; } catch (e) { return false; }
+      }
+      function removeStorage(key) {
+        try { window.localStorage.removeItem(key); return true; } catch (e) { return false; }
+      }
       function hasMyAnswers() { return stage === "quiz" && answers[flowMode === "inviteJoin" ? 1 : 0].length > 0; }
       function saveDraft() {
-        try {
-          if (!stage) { sessionStorage.removeItem(DRAFT_KEY); return; }
-          sessionStorage.setItem(DRAFT_KEY, JSON.stringify({
-            v: 1, stage: stage, flowMode: flowMode, handoffKind: handoffKind, joinToken: joinToken, viewToken: viewToken, sent: sent,
-            names: names, genders: genders, indices: currentComboIndices, predict: PREDICT_IDX,
-            answers: answers, predictions: predictions, person: currentPerson, phase: phase, q: currentQ
-          }));
-          draftFailed = false;
-        } catch (e) { draftFailed = true; }
+        if (!stage) { removeStorage(DRAFT_KEY); draftFailed = false; return; }
+        var ok = writeStorage(DRAFT_KEY, JSON.stringify({
+          v: 1, stage: stage, flowMode: flowMode, handoffKind: handoffKind, joinToken: joinToken, viewToken: viewToken, sent: sent,
+          names: names, genders: genders, indices: currentComboIndices, predict: PREDICT_IDX,
+          answers: answers, predictions: predictions, person: currentPerson, phase: phase, q: currentQ
+        }));
+        draftFailed = !ok;
+      }
+      function resetTest() {
+        newRun();
+        pendingInvite = null;
+        dropHash();
+        stage = "";
+        result = null;
+        answers = [[], []];
+        predictions = [[], []];
+        currentPerson = 0;
+        phase = "quiz";
+        currentQ = 0;
+        $("resultTab").classList.add("locked");
+        saveDraft();
       }
       function loadDraft() {
         var d;
-        try { d = JSON.parse(sessionStorage.getItem(DRAFT_KEY)); } catch (e) { return; }
+        try { d = JSON.parse(readStorage(DRAFT_KEY)); } catch (e) { return; }
         try {
           var oneOf = function (v, list) { return list.indexOf(v) >= 0; };
           var row = function (a, need, max) {
@@ -4666,7 +4695,12 @@ b, h1, h2, h3, h4 { font-weight: 700; }
         for (var i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) % 997;
         return pool[hash % pool.length];
       }
-      $("retryBtn").addEventListener("click", function () { showScreen("home"); });
+      $("retryBtn").addEventListener("click", function () {
+        guard(function () {
+          resetTest();
+          showScreen("home");
+        });
+      });
       $("retryQuickBtn").addEventListener("click", openQuick);
       $("goToolsBtn").addEventListener("click", function () { syncToolTypes(); showScreen("tools"); });
 
@@ -6230,17 +6264,66 @@ b, h1, h2, h3, h4 { font-weight: 700; }
       document.addEventListener("keydown", function (e) {
         if (e.key === "Escape" && $("sheet").classList.contains("open")) closeSheet();
       });
-      $("installBtn").addEventListener("click", function () {
+      var deferredInstallPrompt = null;
+      var installBtnIcon = '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M12 18h.01"/></svg>';
+      var isStandaloneApp = (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true;
+      if (isStandaloneApp && $("installBtn")) {
+        $("installBtn").style.display = "none";
+      }
+      window.addEventListener("beforeinstallprompt", function (e) {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        if ($("installBtn")) {
+          $("installBtn").style.display = "";
+          $("installBtn").innerHTML = installBtnIcon + "홈 화면에 앱으로 바로 설치하기";
+        }
+      });
+      window.addEventListener("appinstalled", function () {
+        deferredInstallPrompt = null;
+        if ($("installBtn")) $("installBtn").style.display = "none";
+        toast("홈 화면에 추가됐어요");
+      });
+      function openInstallGuide() {
+        var ua = navigator.userAgent || "";
+        var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+        var iosGuide =
+          "<p><b>iPhone · iPad (Safari)</b></p>" +
+          "<ol><li>하단의 공유(□↑) 버튼을 눌러 주세요</li><li>메뉴를 내려 ‘홈 화면에 추가’를 선택해 주세요</li><li>오른쪽 위 ‘추가’를 누르면 홈 화면에 아이콘이 생겨요</li></ol>";
+        var androidGuide =
+          "<p><b>Android (Chrome)</b></p>" +
+          "<ol><li>오른쪽 위 메뉴(⋮)를 눌러 주세요</li><li>‘앱 설치’ 또는 ‘홈 화면에 추가’를 선택해 주세요</li><li>안내에 따라 추가하면 완료예요</li></ol>";
         openSheet(
           '<h3 id="sheetTitle">홈 화면에 추가하기</h3>' +
-          '<p class="sheet-sub">브라우저에서 이 페이지를 열었을 때 앱처럼 쓸 수 있어요</p>' +
-          "<p><b>iPhone (Safari)</b></p>" +
-          "<ol><li>하단의 공유 버튼을 눌러 주세요</li><li>‘홈 화면에 추가’를 선택해 주세요</li><li>오른쪽 위 ‘추가’를 누르면 완료예요</li></ol>" +
-          "<p><b>Android (Chrome)</b></p>" +
-          "<ol><li>오른쪽 위 메뉴(⋮)를 눌러 주세요</li><li>‘홈 화면에 추가’ 또는 ‘앱 설치’를 선택해 주세요</li><li>안내에 따라 추가하면 완료예요</li></ol>" +
-          "<p>추가해 두면 홈 화면 아이콘으로 바로 열려서, 연인과 함께 테스트할 때 편해요.</p>"
+          '<p class="sheet-sub">홈 화면에 추가하면 앱처럼 전체 화면으로 바로 열 수 있어요</p>' +
+          (isIOS ? iosGuide + androidGuide : androidGuide + iosGuide) +
+          "<p>한 번 열어 두면 오프라인에서도 이어서 테스트할 수 있어요.</p>"
         );
+      }
+      $("installBtn").addEventListener("click", function () {
+        if (deferredInstallPrompt) {
+          var promptEvent = deferredInstallPrompt;
+          deferredInstallPrompt = null;
+          promptEvent.prompt();
+          if (promptEvent.userChoice && promptEvent.userChoice.then) {
+            promptEvent.userChoice.then(function (choice) {
+              if (choice && choice.outcome === "accepted") {
+                if ($("installBtn")) $("installBtn").style.display = "none";
+                toast("홈 화면에 추가됐어요");
+              } else if ($("installBtn")) {
+                $("installBtn").innerHTML = installBtnIcon + "홈 화면에 추가하면 앱처럼 바로 열 수 있어요";
+              }
+            }).catch(function () {});
+          }
+          return;
+        }
+        openInstallGuide();
       });
+
+      if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+        window.addEventListener("load", function () {
+          navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(function () {});
+        });
+      }
 
       document.querySelectorAll("[data-open-mini]").forEach(function (btn) {
         btn.addEventListener("click", function () { openMini(btn.getAttribute("data-open-mini")); });
